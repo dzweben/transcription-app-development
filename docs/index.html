@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Transcriber — local live transcription for Mac</title>
+<link rel="icon" href="icon.png">
+<style>
+  :root {
+    --bg: #0f1115; --panel: #191c23; --text: #e8eaf0; --dim: #8a90a0;
+    --accent: #e5484d; --border: #262a35;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.65 -apple-system, "SF Pro Text", Helvetica, sans-serif;
+    display: flex; flex-direction: column; align-items: center;
+    min-height: 100vh; padding: 56px 24px 48px;
+  }
+  main { max-width: 640px; width: 100%; }
+  .hero { text-align: center; margin-bottom: 40px; }
+  .hero img { width: 128px; height: 128px; }
+  h1 { font-size: 32px; font-weight: 700; margin: 16px 0 8px; }
+  .tag { color: var(--dim); font-size: 17px; margin: 0 auto 28px; max-width: 480px; }
+  .dl {
+    display: inline-block; background: var(--accent); color: #fff;
+    text-decoration: none; font-weight: 600; font-size: 17px;
+    padding: 14px 34px; border-radius: 12px;
+  }
+  .dl:hover { filter: brightness(1.08); }
+  .req { color: var(--dim); font-size: 13px; margin-top: 12px; }
+  h2 { font-size: 19px; margin: 40px 0 12px; }
+  .card {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 12px; padding: 18px 20px; margin-bottom: 14px;
+  }
+  code, pre {
+    font: 13px/1.5 ui-monospace, "SF Mono", Menlo, monospace;
+    background: #0a0c10; border: 1px solid var(--border);
+    border-radius: 8px;
+  }
+  code { padding: 2px 6px; }
+  pre { padding: 14px 16px; overflow-x: auto; margin: 10px 0 4px; }
+  pre code { background: none; border: none; padding: 0; }
+  ul { margin: 8px 0; padding-left: 22px; }
+  li { margin-bottom: 6px; }
+  .dim { color: var(--dim); }
+  .accent { color: var(--accent); font-weight: 600; }
+  a { color: #7ab3e0; }
+  footer { margin-top: 48px; color: var(--dim); font-size: 13px; text-align: center; }
+  .steps li { margin-bottom: 10px; }
+</style>
+</head>
+<body>
+<main>
+  <div class="hero">
+    <img src="icon.png" alt="Transcriber icon">
+    <h1>Transcriber</h1>
+    <p class="tag">Live transcription of anything playing through your Mac's speakers —
+    with speaker labels, fully on-device. Nothing is ever uploaded.</p>
+    <a class="dl" href="https://github.com/dzweben/transcription-app-development/releases/latest/download/Transcriber.zip">Download Transcriber</a>
+    <div class="req">Apple Silicon &middot; macOS 14 or later &middot; free &amp; open source</div>
+  </div>
+
+  <h2>Easiest install (recommended)</h2>
+  <div class="card">
+    <p style="margin-top:0">Paste this into Terminal — it installs the app <em>and</em> everything
+    it needs (audio driver, whisper, ffmpeg, models). Works on a brand-new Mac:</p>
+    <pre><code>/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/dzweben/transcription-app-development/main/install.sh)"</code></pre>
+    <p class="dim" style="margin-bottom:0">Needs <a href="https://brew.sh">Homebrew</a>. The one-time model
+    download is ~1.7&nbsp;GB. Your password is requested once, for the BlackHole audio driver.</p>
+  </div>
+
+  <h2>Installing manually instead?</h2>
+  <div class="card">
+    <p style="margin-top:0">The download button gives you just the app. Because it's unsigned, and
+    because it needs its audio driver and models, you'll also want to:</p>
+    <ol class="steps">
+      <li>Unzip and drag <code>Transcriber.app</code> to Applications, then clear the
+        quarantine flag:<br><code>xattr -cr /Applications/Transcriber.app</code></li>
+      <li>Install the dependencies:<br>
+        <code>brew install ffmpeg whisper-cpp switchaudio-osx &amp;&amp; brew install --cask blackhole-2ch</code></li>
+      <li>Download the models — see <a href="https://github.com/dzweben/transcription-app-development/blob/main/install.sh">install.sh</a>
+        for the three URLs and where they go.</li>
+    </ol>
+  </div>
+
+  <h2>How it works</h2>
+  <div class="card">
+    <ul style="margin:0">
+      <li><span class="accent">Press record</span>, then play anything — a video in a locked-down web
+        player, a lecture, a meeting recording. Your Mac can stay <em>muted</em>; audio is captured
+        digitally, not through the microphone.</li>
+      <li>Text streams in live, every few seconds, transcribed by Whisper (large-v3-turbo) on your own machine.</li>
+      <li>The <span class="accent">By speaker</span> view labels who's talking (built for two-person
+        sessions) — live during the recording, finalized when you stop. Rename the speakers to whatever you like.</li>
+      <li>Save writes plain and speaker-labeled transcripts to <code>~/whisper-transcriber/transcripts/</code>.</li>
+    </ul>
+  </div>
+
+  <h2>Privacy</h2>
+  <div class="card">
+    <p style="margin:0">Everything runs locally: capture, transcription, and speaker labeling.
+    No account, no cloud service, no telemetry. Audio is processed in a temporary folder and
+    deleted when the session ends; transcripts are saved only when you press Save.
+    If you transcribe sensitive or clinical material, treat the saved transcript files with
+    the same care as the recordings themselves.</p>
+  </div>
+
+  <footer>
+    <a href="https://github.com/dzweben/transcription-app-development">Source on GitHub</a>
+  </footer>
+</main>
+</body>
+</html>

@@ -1,0 +1,20 @@
+{
+  "name": "transcriber",
+  "productName": "Transcriber",
+  "version": "1.0.0",
+  "description": "Local live transcription of speaker audio via BlackHole + whisper.cpp",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "postinstall": "node fix-sherpa.js",
+    "package": "electron-packager . Transcriber --platform=darwin --arch=arm64 --out=dist --overwrite --extend-info=extend.plist --icon=icon.icns --ignore='^/models' --ignore='^/transcripts' --ignore='^/dist' --ignore='^/app\\.py' --ignore='^/Transcriber\\.command' --ignore='^/extend\\.plist'"
+  },
+  "devDependencies": {
+    "@electron/packager": "^18.3.0",
+    "electron": "^33.0.0"
+  },
+  "dependencies": {
+    "sherpa-onnx-darwin-arm64": "1.12.14",
+    "sherpa-onnx-node": "1.12.14"
+  }
+}

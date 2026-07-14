@@ -1,0 +1,7 @@
+node_modules/
+dist/
+models/
+transcripts/
+chunks/
+*.log
+.DS_Store

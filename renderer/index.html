@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Transcriber</title>
+<style>
+  :root {
+    --bg: #0f1115; --panel: #191c23; --text: #e8eaf0; --dim: #8a90a0;
+    --accent: #e5484d; --green: #46a758; --blue: #5b9dd9;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.6 -apple-system, "SF Pro Text", Helvetica, sans-serif;
+    display: flex; flex-direction: column; align-items: center;
+    height: 100vh; padding: 24px 20px 18px; overflow: hidden;
+    -webkit-user-select: none; user-select: none;
+  }
+  h1 { font-size: 18px; font-weight: 600; margin: 0 0 2px; }
+  .sub { color: var(--dim); font-size: 12px; margin-bottom: 18px; }
+  #recBtn {
+    width: 84px; height: 84px; border-radius: 50%; border: 4px solid #2a2e3a;
+    background: var(--accent); cursor: pointer; outline: none; flex: none;
+    transition: transform .1s, border-radius .2s;
+  }
+  #recBtn:active { transform: scale(.95); }
+  #recBtn.recording { border-radius: 22%; animation: pulse 1.6s ease-in-out infinite; }
+  @keyframes pulse {
+    0%,100% { box-shadow: 0 0 0 0 rgba(229,72,77,.45); }
+    50% { box-shadow: 0 0 0 16px rgba(229,72,77,0); }
+  }
+  #status { margin: 12px 0 0; font-size: 13px; color: var(--dim); min-height: 20px; text-align: center; }
+  #timer { font-variant-numeric: tabular-nums; font-size: 13px; color: var(--dim); min-height: 20px; }
+  .tabs { display: flex; gap: 6px; margin-top: 12px; align-self: flex-start; width: 100%; align-items: center; }
+  .tab {
+    background: none; border: none; color: var(--dim); font-size: 13px;
+    padding: 6px 14px; border-radius: 8px 8px 0 0; cursor: pointer;
+  }
+  .tab.active { background: var(--panel); color: var(--text); border: 1px solid #262a35; border-bottom: none; }
+  #labelnote { margin-left: auto; font-size: 11px; color: var(--dim); }
+  .view {
+    width: 100%; flex: 1; display: none;
+    background: var(--panel); border: 1px solid #262a35; border-radius: 0 12px 12px 12px;
+    padding: 18px 20px; overflow-y: auto;
+    font-size: 16px; line-height: 1.7;
+    -webkit-user-select: text; user-select: text;
+  }
+  .view.active { display: block; }
+  #liveView { white-space: pre-wrap; }
+  #liveView:empty::before {
+    content: "Transcript will appear here as audio plays\2026";
+    color: var(--dim); font-style: italic;
+  }
+  #spkView .placeholder { color: var(--dim); font-style: italic; }
+  .turn { margin-bottom: 10px; }
+  .spk { font-weight: 600; margin-right: 6px; }
+  .spk.s1 { color: var(--accent); }
+  .spk.s2 { color: var(--blue); }
+  .names { display: none; gap: 8px; margin-top: 10px; width: 100%; }
+  .names.visible { display: flex; }
+  .names input {
+    flex: 1; background: var(--panel); border: 1px solid #2e3340; color: var(--text);
+    border-radius: 8px; padding: 6px 10px; font-size: 13px; outline: none;
+  }
+  .names input:focus { border-color: var(--dim); }
+  .names input.n1 { border-left: 3px solid var(--accent); }
+  .names input.n2 { border-left: 3px solid var(--blue); }
+  .bar { display: flex; gap: 10px; margin-top: 12px; flex: none; }
+  .bar button {
+    background: var(--panel); color: var(--text); border: 1px solid #2e3340;
+    border-radius: 8px; padding: 7px 16px; font-size: 13px; cursor: pointer;
+  }
+  .bar button:hover { border-color: var(--dim); }
+  .flash { color: var(--green) !important; }
+</style>
+</head>
+<body>
+  <h1>Local Transcriber</h1>
+  <div class="sub">captures speaker audio &middot; runs entirely on this Mac &middot; mute is fine</div>
+  <button id="recBtn" title="Record"></button>
+  <div id="status">idle</div>
+  <div id="timer"></div>
+
+  <div class="tabs">
+    <button class="tab active" data-view="liveView">Live</button>
+    <button class="tab" data-view="spkView">By speaker</button>
+    <span id="labelnote"></span>
+  </div>
+  <div id="liveView" class="view active"></div>
+  <div id="spkView" class="view">
+    <div class="placeholder">Speaker labels appear about a minute into the recording and keep refining as it goes&hellip;</div>
+  </div>
+  <div class="names" id="names">
+    <input class="n1" id="name1" value="Speaker 1" spellcheck="false">
+    <input class="n2" id="name2" value="Speaker 2" spellcheck="false">
+  </div>
+
+  <div class="bar">
+    <button id="copyBtn">Copy</button>
+    <button id="saveBtn">Save to file</button>
+    <button id="clearBtn">Clear</button>
+  </div>
+<script>
+  const btn = document.getElementById('recBtn');
+  const statusEl = document.getElementById('status');
+  const timerEl = document.getElementById('timer');
+  const liveView = document.getElementById('liveView');
+  const spkView = document.getElementById('spkView');
+  const labelnote = document.getElementById('labelnote');
+  const namesRow = document.getElementById('names');
+  const name1 = document.getElementById('name1');
+  const name2 = document.getElementById('name2');
+  let recording = false, startedAt = null, tick = null;
+  let blocks = [];
+
+  // ---- tabs ----
+  document.querySelectorAll('.tab').forEach((t) => {
+    t.onclick = () => {
+      document.querySelectorAll('.tab').forEach((x) => x.classList.remove('active'));
+      document.querySelectorAll('.view').forEach((x) => x.classList.remove('active'));
+      t.classList.add('active');
+      document.getElementById(t.dataset.view).classList.add('active');
+      namesRow.classList.toggle('visible', t.dataset.view === 'spkView');
+    };
+  });
+
+  // ---- speaker rendering ----
+  function speakerName(n) {
+    return (n === 1 ? name1.value : name2.value).trim() || `Speaker ${n}`;
+  }
+  function renderBlocks() {
+    if (!blocks.length) return;
+    spkView.innerHTML = '';
+    for (const b of blocks) {
+      const div = document.createElement('div');
+      div.className = 'turn';
+      const spk = document.createElement('span');
+      spk.className = 'spk s' + b.speaker;
+      spk.textContent = speakerName(b.speaker) + ':';
+      div.appendChild(spk);
+      div.appendChild(document.createTextNode(' ' + b.text));
+      spkView.appendChild(div);
+    }
+    spkView.scrollTop = spkView.scrollHeight;
+  }
+  function labeledText() {
+    return blocks.map((b) => `${speakerName(b.speaker)}: ${b.text}`).join('\n\n');
+  }
+  name1.oninput = renderBlocks;
+  name2.oninput = renderBlocks;
+
+  // ---- engine events ----
+  api.onText((t) => {
+    liveView.textContent += (liveView.textContent ? ' ' : '') + t;
+    liveView.scrollTop = liveView.scrollHeight;
+  });
+  api.onLabeled((b) => { blocks = b; renderBlocks(); });
+  api.onLabelInfo((i) => {
+    const m = Math.floor(i.upTo / 60), s = Math.round(i.upTo % 60);
+    labelnote.textContent = i.final
+      ? 'labels final'
+      : `labels through ${m}:${String(s).padStart(2, '0')}`;
+  });
+  api.onStatus((s) => {
+    if (s === 'recording') { statusEl.textContent = 'recording — transcribing as it plays'; setRec(true); }
+    if (s === 'finishing') statusEl.textContent = 'finishing last chunk…';
+    if (s === 'stopped') { statusEl.textContent = 'idle'; setRec(false); }
+  });
+  api.onErr((m) => statusEl.textContent = m);
+
+  function setRec(on) {
+    recording = on;
+    btn.classList.toggle('recording', on);
+    if (on && !tick) {
+      startedAt = Date.now();
+      tick = setInterval(() => {
+        const s = Math.floor((Date.now() - startedAt) / 1000);
+        timerEl.textContent = String(Math.floor(s/60)).padStart(2,'0') + ':' + String(s%60).padStart(2,'0');
+      }, 1000);
+    }
+    if (!on && tick) { clearInterval(tick); tick = null; timerEl.textContent = ''; }
+  }
+
+  btn.onclick = async () => {
+    if (!recording) {
+      statusEl.textContent = 'starting…';
+      const r = await api.start();
+      if (!r.ok) statusEl.textContent = r.error;
+    } else {
+      statusEl.textContent = 'stopping…';
+      api.stop();
+    }
+  };
+
+  // ---- actions ----
+  document.getElementById('copyBtn').onclick = function () {
+    const active = document.querySelector('.view.active');
+    navigator.clipboard.writeText(active.id === 'spkView' ? labeledText() : liveView.textContent);
+    flash(this, 'Copied');
+  };
+  document.getElementById('saveBtn').onclick = async function () {
+    const r = await api.save({ live: liveView.textContent, labeled: labeledText() });
+    flash(this, r.ok ? 'Saved' : r.error);
+    if (r.ok) statusEl.textContent = 'saved to ' + r.path;
+  };
+  document.getElementById('clearBtn').onclick = () => {
+    liveView.textContent = '';
+    blocks = [];
+    spkView.innerHTML = '<div class="placeholder">Speaker labels appear about a minute into the recording and keep refining as it goes&hellip;</div>';
+    labelnote.textContent = '';
+  };
+
+  function flash(el, msg) {
+    const old = el.textContent;
+    el.textContent = msg; el.classList.add('flash');
+    setTimeout(() => { el.textContent = old; el.classList.remove('flash'); }, 1200);
+  }
+</script>
+</body>
+</html>
