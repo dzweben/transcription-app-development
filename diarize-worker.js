@@ -23,7 +23,8 @@ function main() {
     minDurationOff: 0.5,
   });
 
-  const wave = sherpa.readWave(wavPath);
+  // false = no external buffers; Electron's memory cage forbids them.
+  const wave = sherpa.readWave(wavPath, false);
   if (wave.sampleRate !== sd.sampleRate) {
     throw new Error(`expected ${sd.sampleRate} Hz wav, got ${wave.sampleRate}`);
   }
