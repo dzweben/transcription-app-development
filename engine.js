@@ -71,6 +71,33 @@ function overlap(a0, a1, b0, b1) {
   return Math.max(0, Math.min(a1, b1) - Math.max(a0, b0));
 }
 
+// Whisper sometimes falls into a repetition loop ("I'm trying to bring it
+// up." x40). Collapse consecutive duplicate sentences and report whether the
+// text looked hallucinated, so the caller can retry and reset the prompt
+// chain instead of feeding the loop back in as context.
+function collapseRepeats(text) {
+  const sentences = text.split(/(?<=[.?!])\s+/);
+  const out = [];
+  const counts = new Map();
+  let maxRun = 1, run = 1;
+  for (let i = 0; i < sentences.length; i++) {
+    const norm = sentences[i].toLowerCase().replace(/[^a-z0-9 ]/g, '').trim();
+    if (norm) counts.set(norm, (counts.get(norm) || 0) + 1);
+    if (i > 0 && norm && norm === sentences[i - 1].toLowerCase().replace(/[^a-z0-9 ]/g, '').trim()) {
+      run++;
+      maxRun = Math.max(maxRun, run);
+      continue; // drop the duplicate
+    }
+    run = 1;
+    out.push(sentences[i]);
+  }
+  const maxCount = Math.max(1, ...counts.values());
+  return {
+    text: out.join(' '),
+    hallucinated: maxRun >= 3 || maxCount >= 4,
+  };
+}
+
 class Engine extends EventEmitter {
   constructor() {
     super();
@@ -203,12 +230,14 @@ class Engine extends EventEmitter {
     }
   }
 
-  transcribeChunk(file, offsetS) {
+  transcribeChunk(file, offsetS, usePrompt = true) {
     return new Promise((resolve, reject) => {
       const outBase = file.replace(/\.wav$/, '');
+      // --no-fallback: skip temperature fallback, the main source of
+      // hallucinated text on difficult audio.
       const args = ['-m', MODEL, '-f', file, '-l', 'en',
-        '--no-prints', '-oj', '-of', outBase];
-      if (this.promptTail) args.push('--prompt', this.promptTail);
+        '--no-prints', '--no-fallback', '-oj', '-of', outBase];
+      if (usePrompt && this.promptTail) args.push('--prompt', this.promptTail);
       execFile(WHISPER, args, { timeout: 120000 }, (err) => {
         if (err) return reject(err);
         try {
@@ -259,9 +288,23 @@ class Engine extends EventEmitter {
             fs.rmSync(file, { force: true });
             continue;
           }
-          let segs;
+          let segs, clean = true;
           try {
             segs = await this.transcribeChunk(file, idx * CHUNK_SECONDS);
+            if (collapseRepeats(segs.map((s) => s.text).join(' ')).hallucinated) {
+              // Repetition loop — the context prompt may be poisoned. Break
+              // the chain and retry the chunk with no prompt at all.
+              this.promptTail = '';
+              segs = await this.transcribeChunk(file, idx * CHUNK_SECONDS, false);
+              if (collapseRepeats(segs.map((s) => s.text).join(' ')).hallucinated) {
+                // Still looping on clean context: keep the de-duplicated
+                // text but never feed it forward as context.
+                clean = false;
+                segs = segs
+                  .map((s) => ({ ...s, text: collapseRepeats(s.text).text }))
+                  .filter((s) => s.text);
+              }
+            }
           } catch (e) {
             this.emit('err', `transcription failed on ${f}: ${e.message}`);
             continue;
@@ -270,7 +313,7 @@ class Engine extends EventEmitter {
           if (segs.length) {
             this.segments.push(...segs);
             const joined = segs.map((s) => s.text).join(' ');
-            this.promptTail = (this.promptTail + ' ' + joined).slice(-200);
+            if (clean) this.promptTail = (this.promptTail + ' ' + joined).slice(-200);
             this.emit('text', joined);
             if (this.diarSegments) this.emitLabeled();
           }
@@ -384,7 +427,13 @@ class Engine extends EventEmitter {
       for (;;) {
         const sessionOver = !this.recording && this.transcribeDone &&
           (!this.ffmpeg || this.ffmpeg.exitCode !== null);
-        const snap = this.snapshotWav();
+        // If live transcription is falling behind (queued chunks piling up),
+        // give whisper the CPU and skip this labeling round.
+        let backlog = 0;
+        try {
+          backlog = fs.readdirSync(CHUNKS_DIR).filter((f) => f.endsWith('.wav')).length;
+        } catch { /* chunks dir gone */ }
+        const snap = (sessionOver || backlog < 3) ? this.snapshotWav() : null;
         if (snap) {
           try {
             const raw = await this.runDiarWorker(snap.wav);
@@ -396,7 +445,10 @@ class Engine extends EventEmitter {
           }
         }
         if (sessionOver) {
-          fs.rmSync(WORK_DIR, { recursive: true, force: true });
+          // Keep session.pcm around until the next recording starts, so a
+          // bad transcription can be re-run against the original audio.
+          fs.rmSync(CHUNKS_DIR, { recursive: true, force: true });
+          fs.rmSync(path.join(WORK_DIR, 'snapshot.wav'), { force: true });
           return;
         }
         await new Promise((r) => setTimeout(r, DIAR_PAUSE_MS));

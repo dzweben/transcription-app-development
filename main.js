@@ -58,10 +58,17 @@ app.on('activate', () => {
 app.on('window-all-closed', () => app.quit());
 
 app.on('before-quit', async (e) => {
-  if (engine.recording) {
+  if (engine.recording || engine.watcherActive) {
+    // Don't drop queued chunks: stop capture, let transcription drain,
+    // then exit. app.exit() avoids re-triggering before-quit.
     e.preventDefault();
-    await engine.stop();
-    app.quit();
+    if (engine.recording) await engine.stop();
+    const deadline = Date.now() + 10 * 60 * 1000;
+    while (engine.watcherActive && Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 500));
+    }
+    await engine.restoreAudio();
+    app.exit(0);
   } else {
     await engine.restoreAudio();
   }
