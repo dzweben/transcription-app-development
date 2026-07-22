@@ -106,6 +106,7 @@ class Engine extends EventEmitter {
     this.prevOutput = null;
     this.prevVolume = null;
     this.promptTail = '';
+    this.recentSentences = []; // normalized recent output, for loop dedupe
     this.segments = [];       // [{t0, t1, text}] live transcript with times
     this.diarSegments = null; // [{start, end, speaker}] latest labeling
     this.watcherActive = false;
@@ -154,6 +155,7 @@ class Engine extends EventEmitter {
     if (this.recording) return { ok: false, error: 'already recording' };
     this.recording = true;
     this.promptTail = '';
+    this.recentSentences = [];
     this.segments = [];
     this.diarSegments = null;
     this.diarFinal = false;
@@ -262,6 +264,40 @@ class Engine extends EventEmitter {
     });
   }
 
+  // Cross-chunk loop guard: drop any long sentence that exactly repeats
+  // recent output. Slow repetition loops (2-3 echoes per chunk, spanning
+  // many chunks) never trip the per-chunk detector, but they always repeat
+  // verbatim — which real speech essentially never does at length. Short
+  // backchannels ("Yeah." "Okay.") are exempt.
+  dedupeAcrossChunks(segs) {
+    const norm = (s) => s.toLowerCase().replace(/[^a-z0-9 ]/g, '').replace(/\s+/g, ' ').trim();
+    let dropped = 0, kept = 0;
+    const out = [];
+    for (const seg of segs) {
+      const keep = [];
+      for (const s of seg.text.split(/(?<=[.?!])\s+/)) {
+        const n = norm(s);
+        if (n.split(' ').length >= 4 && this.recentSentences.includes(n)) {
+          dropped++;
+          continue;
+        }
+        keep.push(s);
+        if (n) kept++;
+      }
+      if (keep.length) out.push({ ...seg, text: keep.join(' ') });
+    }
+    for (const seg of out) {
+      for (const s of seg.text.split(/(?<=[.?!])\s+/)) {
+        const n = norm(s);
+        if (n) this.recentSentences.push(n);
+      }
+    }
+    this.recentSentences = this.recentSentences.slice(-40);
+    // The whole chunk was an echo of earlier output: break the context chain.
+    if (dropped && !kept) this.promptTail = '';
+    return out;
+  }
+
   async watch() {
     if (this.watcherActive) return;
     this.watcherActive = true;
@@ -310,6 +346,12 @@ class Engine extends EventEmitter {
             continue;
           }
           fs.rmSync(file, { force: true });
+          // Always collapse consecutive duplicates, then drop echoes of
+          // recent output — even "clean" chunks can carry slow loops.
+          segs = segs
+            .map((s) => ({ ...s, text: collapseRepeats(s.text).text }))
+            .filter((s) => s.text);
+          segs = this.dedupeAcrossChunks(segs);
           if (segs.length) {
             this.segments.push(...segs);
             const joined = segs.map((s) => s.text).join(' ');
