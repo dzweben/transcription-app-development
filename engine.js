@@ -15,7 +15,13 @@ const path = require('path');
 const HOME_BASE = path.join(os.homedir(), 'whisper-transcriber');
 const MODEL = path.join(HOME_BASE, 'models', 'ggml-large-v3-turbo.bin');
 const DIAR_MODELS = path.join(HOME_BASE, 'models', 'diarization');
-const TRANSCRIPTS_DIR = path.join(HOME_BASE, 'transcripts');
+// Save location: ~/whisper-transcriber/transcripts by default, overridable
+// via {"transcriptsDir": "/path"} in ~/whisper-transcriber/config.json.
+let TRANSCRIPTS_DIR = path.join(HOME_BASE, 'transcripts');
+try {
+  const cfg = JSON.parse(fs.readFileSync(path.join(HOME_BASE, 'config.json'), 'utf8'));
+  if (cfg.transcriptsDir) TRANSCRIPTS_DIR = cfg.transcriptsDir;
+} catch { /* no config file — use default */ }
 const WORK_DIR = path.join(os.tmpdir(), 'transcriber-work');
 const CHUNKS_DIR = path.join(WORK_DIR, 'chunks');
 const SESSION_PCM = path.join(WORK_DIR, 'session.pcm');

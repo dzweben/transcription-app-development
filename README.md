@@ -17,7 +17,8 @@ locked-down web players included — entirely on-device. Nothing is ever uploade
   speaker diarization — labels appear live during the recording and finalize
   when you stop. Speakers are renameable.
 - Save writes plain and speaker-labeled transcripts to
-  `~/whisper-transcriber/transcripts/`.
+  `~/whisper-transcriber/transcripts/` — or anywhere you like, via
+  `{"transcriptsDir": "/path"}` in `~/whisper-transcriber/config.json`.
 
 Everything — audio, models, transcripts — stays on your machine.
 

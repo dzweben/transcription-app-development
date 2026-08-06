@@ -5,3 +5,4 @@ transcripts/
 chunks/
 *.log
 .DS_Store
+config.json
