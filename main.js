@@ -47,7 +47,7 @@ ipcMain.handle('start', async () => {
 });
 
 ipcMain.handle('stop', () => engine.stop());
-ipcMain.handle('save', (_e, data) => engine.saveTranscript(data?.live || '', data?.labeled || ''));
+ipcMain.handle('save', (_e, data) => engine.saveTranscript(data?.live || '', data?.labeled || '', data?.name || ''));
 
 app.whenReady().then(createWindow);
 

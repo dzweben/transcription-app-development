@@ -71,6 +71,12 @@
     border-radius: 8px; padding: 7px 16px; font-size: 13px; cursor: pointer;
   }
   .bar button:hover { border-color: var(--dim); }
+  .bar input {
+    width: 160px; background: var(--panel); color: var(--text);
+    border: 1px solid #2e3340; border-radius: 8px; padding: 7px 10px;
+    font-size: 13px; outline: none;
+  }
+  .bar input:focus { border-color: var(--dim); }
   .flash { color: var(--green) !important; }
 </style>
 </head>
@@ -96,6 +102,7 @@
   </div>
 
   <div class="bar">
+    <input id="sessionName" placeholder="session name…" spellcheck="false">
     <button id="copyBtn">Copy</button>
     <button id="saveBtn">Save to file</button>
     <button id="clearBtn">Clear</button>
@@ -199,7 +206,11 @@
     flash(this, 'Copied');
   };
   document.getElementById('saveBtn').onclick = async function () {
-    const r = await api.save({ live: liveView.textContent, labeled: labeledText() });
+    const r = await api.save({
+      live: liveView.textContent,
+      labeled: labeledText(),
+      name: document.getElementById('sessionName').value,
+    });
     flash(this, r.ok ? 'Saved' : r.error);
     if (r.ok) statusEl.textContent = 'saved to ' + r.path;
   };

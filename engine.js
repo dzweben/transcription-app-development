@@ -508,20 +508,24 @@ class Engine extends EventEmitter {
 
   // ---- saving ----
 
-  saveTranscript(live, labeled) {
+  saveTranscript(live, labeled, name) {
     if (!(live || '').trim() && !(labeled || '').trim()) {
       return { ok: false, error: 'nothing to save' };
     }
     fs.mkdirSync(TRANSCRIPTS_DIR, { recursive: true });
     const stamp = new Date().toISOString().replace(/[:T]/g, '-').slice(0, 17);
+    let base = (name || '').trim().replace(/[/\\:]/g, '-').slice(0, 80) || `session-${stamp}`;
+    if (fs.existsSync(path.join(TRANSCRIPTS_DIR, `${base}.txt`))) {
+      base = `${base}-${stamp}`; // never overwrite an earlier save
+    }
     const saved = [];
     if ((live || '').trim()) {
-      const f = path.join(TRANSCRIPTS_DIR, `session-${stamp}.txt`);
+      const f = path.join(TRANSCRIPTS_DIR, `${base}.txt`);
       fs.writeFileSync(f, live.trim() + '\n');
       saved.push(f);
     }
     if ((labeled || '').trim()) {
-      const f = path.join(TRANSCRIPTS_DIR, `session-${stamp}-speakers.txt`);
+      const f = path.join(TRANSCRIPTS_DIR, `${base}-speakers.txt`);
       fs.writeFileSync(f, labeled.trim() + '\n');
       saved.push(f);
     }
